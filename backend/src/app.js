@@ -3,6 +3,9 @@ import { pool } from "./config/database.js";
 
 import express from "express";
 
+import { errorHandler } from "./middleware/error.middleware.js";
+import { notFoundHandler } from "./middleware/not-found.middleware.js";
+
 const app = express();
 
 // Built-in middleware
@@ -47,11 +50,19 @@ app.get("/ready", async (req, res) => {
 });
 
 // Handle unknown routes
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: "Route not found"
-  });
+// app.use((req, res, next) => {
+//   res.status(404).json({
+//     success: false,
+//     message: "Route not found"
+//   });
+// });
+
+app.get("/test-error", async (req, res) => {
+  throw new Error("Testing async error handling");
 });
+
+// Handle unknown routes
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;
