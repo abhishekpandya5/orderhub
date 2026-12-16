@@ -1,3 +1,6 @@
+import { config } from "./config/env.js";
+import { pool } from "./config/database.js";
+
 import express from "express";
 
 const app = express();
@@ -19,10 +22,28 @@ app.get("/api/v1/info", (req, res) => {
   res.status(200).json({
     name: "OrderHub",
     version: "1.0.0",
-    environment: process.env.NODE_ENV || "development",
+    environment: config.environment,
     nodeVersion: process.version,
     uptime: Math.floor(process.uptime())
   });
+});
+
+app.get("/ready", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+
+    res.status(200).json({
+      status: "ready",
+      database: "connected"
+    });
+  } catch (error) {
+    console.error("Database readiness check failed:", error.message);
+
+    res.status(503).json({
+      status: "not_ready",
+      database: "unavailable"
+    });
+  }
 });
 
 // Handle unknown routes
