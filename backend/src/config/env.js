@@ -9,3 +9,9 @@ export const config = Object.freeze({
   host: process.env.HOST ?? "127.0.0.1",
   environment: process.env.NODE_ENV ?? "development"
 });
+
+export const jwtSecret = process.env.JWT_SECRET;
+
+if (!/^[a-fA-F0-9]{64}$/.test(jwtSecret ?? "")) {
+  throw new Error("Invalid JWT_SECRET");
+}

@@ -5,6 +5,7 @@ import express from "express";
 
 import categoryRouter from "./modules/category/category.routes.js";
 import productRoutes from "./modules/product/product.routes.js";
+import authRoutes from "./modules/user/auth.routes.js";
 
 import { errorHandler } from "./middleware/error.middleware.js";
 import { notFoundHandler } from "./middleware/not-found.middleware.js";
@@ -54,6 +55,7 @@ app.get("/ready", async (req, res) => {
 
 app.use("/api/v1/categories", categoryRouter);
 app.use("/api/v1/products", productRoutes);
+app.use("/api/v1/auth", authRoutes);
 
 // Handle unknown routes
 // app.use((req, res, next) => {

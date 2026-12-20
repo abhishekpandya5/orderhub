@@ -10,10 +10,14 @@ import {
   categoryIdSchema
 } from "./category.schema.js";
 
+import { authenticate, authorize } from "../../middleware/auth.middleware.js";
+
 const router = Router();
 
 router.post(
   "/",
+  authenticate,
+  authorize("admin"),
   validate({ body: createCategorySchema }),
   categoryController.createCategory
 );
@@ -28,6 +32,8 @@ router.get(
 
 router.patch(
   "/:id",
+  authenticate,
+  authorize("admin"),
   validate({
     params: categoryIdSchema,
     body: updateCategorySchema
@@ -37,6 +43,8 @@ router.patch(
 
 router.delete(
   "/:id",
+  authenticate,
+  authorize("admin"),
   validate({ params: categoryIdSchema }),
   categoryController.deleteCategory
 );

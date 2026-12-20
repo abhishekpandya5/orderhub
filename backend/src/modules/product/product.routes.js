@@ -11,10 +11,14 @@ import {
   productQuerySchema
 } from "./product.schema.js";
 
+import { authenticate, authorize } from "../../middleware/auth.middleware.js";
+
 const router = Router();
 
 router.post(
   "/",
+  authenticate,
+  authorize("admin"),
   validate({ body: createProductSchema }),
   controller.createProduct
 );
@@ -33,6 +37,8 @@ router.get(
 
 router.patch(
   "/:id",
+  authenticate,
+  authorize("admin"),
   validate({
     params: productIdSchema,
     body: updateProductSchema
@@ -42,6 +48,8 @@ router.patch(
 
 router.delete(
   "/:id",
+  authenticate,
+  authorize("admin"),
   validate({ params: productIdSchema }),
   controller.deleteProduct
 );
