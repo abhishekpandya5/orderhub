@@ -1,14 +1,6 @@
 import { pool } from "../../config/database.js";
 
-const PRODUCT_SELECT = `
-  SELECT
-    p.*,
-    c.name AS category_name
-  FROM products p
-  INNER JOIN categories c
-    ON p.category_id = c.id
-`;
-
+// 1. Create a product
 export async function create(data) {
   const query = `
     INSERT INTO products (
@@ -37,141 +29,181 @@ export async function create(data) {
   return result.rows[0];
 }
 
+// 2. Get product by ID
 export async function findById(id) {
-  const result = await pool.query(`${PRODUCT_SELECT} WHERE p.id = $1`, [id]);
+  const query = `
+    SELECT
+      p.*,
+      c.name AS category_name
+    FROM products p
+    INNER JOIN categories c
+      ON p.category_id = c.id
+    WHERE p.id = $1
+  `;
+
+  const result = await pool.query(query, [id]);
 
   return result.rows[0] ?? null;
 }
 
+// 3. Get all products with filters
 export async function findAll(filters) {
-  const conditions = [];
+  let whereClause = "WHERE 1 = 1";
+
   const values = [];
 
+  // Search by product name or SKU
   if (filters.search !== undefined) {
     values.push(`%${filters.search}%`);
 
-    conditions.push(`
-      (
+    whereClause += `
+      AND (
         p.name ILIKE $${values.length}
         OR p.sku ILIKE $${values.length}
       )
-    `);
+    `;
   }
 
+  // Filter by category
   if (filters.categoryId !== undefined) {
     values.push(filters.categoryId);
 
-    conditions.push(`p.category_id = $${values.length}`);
+    whereClause += `
+      AND p.category_id = $${values.length}
+    `;
   }
 
+  // Filter by minimum price
   if (filters.minPrice !== undefined) {
     values.push(filters.minPrice);
 
-    conditions.push(`p.price >= $${values.length}`);
+    whereClause += `
+      AND p.price >= $${values.length}
+    `;
   }
 
+  // Filter by maximum price
   if (filters.maxPrice !== undefined) {
     values.push(filters.maxPrice);
 
-    conditions.push(`p.price <= $${values.length}`);
+    whereClause += `
+      AND p.price <= $${values.length}
+    `;
   }
 
+  // Filter by active status
   if (filters.isActive !== undefined) {
     values.push(filters.isActive);
 
-    conditions.push(`p.is_active = $${values.length}`);
+    whereClause += `
+      AND p.is_active = $${values.length}
+    `;
   }
 
-  const whereClause = conditions.length
-    ? `WHERE ${conditions.join(" AND ")}`
-    : "";
+  // Sorting
+  let sortColumn = "p.created_at";
 
-  // Only predefined column names are permitted.
-  const sortColumns = {
-    name: "p.name",
-    price: "p.price",
-    createdAt: "p.created_at"
-  };
+  if (filters.sortBy === "name") {
+    sortColumn = "p.name";
+  }
 
-  const sortColumn = sortColumns[filters.sortBy];
+  if (filters.sortBy === "price") {
+    sortColumn = "p.price";
+  }
 
   const sortOrder = filters.sortOrder === "asc" ? "ASC" : "DESC";
 
-  const offset = (filters.page - 1) * filters.limit;
+  // Pagination
+  const page = filters.page;
+  const limit = filters.limit;
 
-  const dataQuery = `
-    ${PRODUCT_SELECT}
+  const offset = (page - 1) * limit;
+
+  // Query 1: Get products
+  const query = `
+    SELECT
+      p.*,
+      c.name AS category_name
+    FROM products p
+    INNER JOIN categories c
+      ON p.category_id = c.id
     ${whereClause}
     ORDER BY ${sortColumn} ${sortOrder}, p.id ASC
     LIMIT $${values.length + 1}
     OFFSET $${values.length + 2}
   `;
 
+  const productValues = [...values, limit, offset];
+
+  const result = await pool.query(query, productValues);
+
+  // Query 2: Count matching products
   const countQuery = `
     SELECT COUNT(*) AS total
     FROM products p
     ${whereClause}
   `;
 
-  const [dataResult, countResult] = await Promise.all([
-    pool.query(dataQuery, [...values, filters.limit, offset]),
-
-    pool.query(countQuery, values)
-  ]);
+  const countResult = await pool.query(countQuery, values);
 
   const total = Number(countResult.rows[0].total);
 
   return {
-    data: dataResult.rows,
+    data: result.rows,
+
     pagination: {
-      page: filters.page,
-      limit: filters.limit,
-      total,
-      totalPages: Math.ceil(total / filters.limit)
+      page: page,
+      limit: limit,
+      total: total,
+      totalPages: Math.ceil(total / limit)
     }
   };
 }
 
+// 4. Update product
 export async function update(id, data) {
-  const columns = {
-    categoryId: "category_id",
-    name: "name",
-    sku: "sku",
-    description: "description",
-    price: "price",
-    isActive: "is_active"
-  };
-
-  const assignments = [];
-  const values = [];
-
-  for (const [key, value] of Object.entries(data)) {
-    values.push(value);
-
-    assignments.push(`${columns[key]} = $${values.length}`);
-  }
-
-  values.push(id);
-
   const query = `
     UPDATE products
     SET
-      ${assignments.join(", ")},
+      category_id = COALESCE($1, category_id),
+      name = COALESCE($2, name),
+      sku = COALESCE($3, sku),
+      price = COALESCE($4, price),
+      is_active = COALESCE($5, is_active),
+      description = CASE
+        WHEN $6::boolean THEN $7::text
+        ELSE description
+      END,
       updated_at = NOW()
-    WHERE id = $${values.length}
+    WHERE id = $8
     RETURNING *
   `;
+
+  const values = [
+    data.categoryId ?? null,
+    data.name ?? null,
+    data.sku ?? null,
+    data.price ?? null,
+    data.isActive ?? null,
+    Object.hasOwn(data, "description"),
+    data.description ?? null,
+    id
+  ];
 
   const result = await pool.query(query, values);
 
   return result.rows[0] ?? null;
 }
 
+// 5. Delete product
 export async function remove(id) {
-  const result = await pool.query(
-    "DELETE FROM products WHERE id = $1 RETURNING id",
-    [id]
-  );
+  const query = `
+    DELETE FROM products
+    WHERE id = $1
+    RETURNING id
+  `;
+
+  const result = await pool.query(query, [id]);
 
   return result.rows[0] ?? null;
 }
