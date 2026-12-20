@@ -48,6 +48,7 @@ export async function findById(id) {
 
 // 3. Get all products with filters
 export async function findAll(filters) {
+  console.log("Filters received in repository:", filters);
   let whereClause = "WHERE 1 = 1";
 
   const values = [];
@@ -134,6 +135,8 @@ export async function findAll(filters) {
   `;
 
   const productValues = [...values, limit, offset];
+
+  console.log("productValues:", productValues);
 
   const result = await pool.query(query, productValues);
 
